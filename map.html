@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+  <head>
+    <title>LMML - Location</title>
+    <link rel="stylesheet" href="theme-default.css" id="theme" />
+  </head>
+  <body>
+    <header>
+      <h1 id="location-title"></h1>
+    </header>
+
+    <div class="controls">
+      <button onclick="changeTheme('default')">Default</button>
+      <button onclick="changeTheme('dark')">Dark</button>
+
+      <button onclick="changeText('short')">Short</button>
+      <button onclick="changeText('medium')">Medium</button>
+      <button onclick="changeText('long')">Long</button>
+    </div>
+
+    <div class="content">
+      <img id="location-image" />
+      <p id="location-text"></p>
+    </div>
+
+    <div class="navigation">
+      <button onclick="prevLocation()">Previous</button>
+      <button onclick="nextLocation()">Next</button>
+    </div>
+
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <div id="map" style="height: 500px"></div>
+
+    <script>
+      const map = L.map("map").setView([48.8566, 2.3522], 13);
+
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(
+        map,
+      );
+
+      locations.forEach((loc) => {
+        L.marker([loc.coordinates.lat, loc.coordinates.lng])
+          .addTo(map)
+          .bindPopup(`<a href="location.html?id=${loc.id}">${loc.name}</a>`);
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LMML - Live Museum of Movie Locations</title>
+
+    <!-- Default Theme -->
+    <link rel="stylesheet" href="style.css" id="theme" />
+    <link rel="stylesheet" href="theme-dark.css" id="theme" />
+  </head>
+
+  <body>
+    <nav class="navbar">
+      <!-- Home -->
+      <div class="dropdown">
+        <button class="dropbtn" onclick="toggleDropdown('homeMenu')">
+          Home ▼
+        </button>
+        <div class="dropdown-content" id="homeMenu">
+          <a href="index.html">Main Page</a>
+        </div>
+      </div>
+
+      <!-- Map -->
+      <div class="dropdown">
+        <button class="dropbtn" onclick="toggleDropdown('mapMenu')">
+          Map ▼
+        </button>
+        <div class="dropdown-content" id="mapMenu">
+          <a href="map.html">View Map</a>
+          <a href="map.html#route">Route View</a>
+        </div>
+      </div>
+
+      <!-- Locations -->
+      <div class="dropdown">
+        <button class="dropbtn" onclick="toggleDropdown('locationsMenu')">
+          Locations ▼
+        </button>
+        <div class="dropdown-content" id="locationsMenu">
+          <a href="location.html?id=0">Location 1</a>
+          <a href="location.html?id=1">Location 2</a>
+          <a href="location.html?id=2">Location 3</a>
+        </div>
+      </div>
+
+      <!-- Narratives -->
+      <div class="dropdown">
+        <button class="dropbtn" onclick="toggleDropdown('narrativeMenu')">
+          Narratives ▼
+        </button>
+        <div class="dropdown-content" id="narrativeMenu">
+          <a href="#" onclick="changeNarrative('romantic')">Romantic</a>
+          <a href="#" onclick="changeNarrative('timeline')">Timeline</a>
+          <a href="#" onclick="changeNarrative('mystery')">Mystery</a>
+        </div>
+      </div>
+
+      <!-- More -->
+      <div class="dropdown">
+        <button class="dropbtn" onclick="toggleDropdown('moreMenu')">
+          More ▼
+        </button>
+        <div class="dropdown-content" id="moreMenu">
+          <a href="about.html">About</a>
+          <a href="documentation.html">Documentation</a>
+          <a href="disclaimer.html">Disclaimer</a>
+        </div>
+      </div>
+    </nav>
+    <div class="Name">Live Museum of Movie Locations</div>
+
+    <section class="intro">
+      <h2>Welcome</h2>
+      <p>
+        Lorem Lorem ipsum dolor sit amet consectetur adipisicing elit. Hic
+        perspiciatis enim consequatur rem expedita soluta ad ex beatae
+        praesentium facere laborum, similique fugiat ducimus quis, sapiente
+        placeat, harum adipisci tempora repudiandae vero? Dolore nobis quibusdam
+        corporis ducimus minus doloribus aliquam modi, ea architecto, qui
+        repudiandae laboriosam ex labore, impedit eum natus debitis molestiae
+        sequi. Soluta provident cupiditate repellat veritatis explicabo
+        repudiandae nobisnt atque amet? Dignissimos quae quod ab, exercitationem
+        aliquam fuga assumenda dicta fugit consequuntur enim ex id error
+        quibusdam inventore nisi amet atque? Nisi voluptate cum nam eaque,
+        obcaecati earum pariatur nihil sapiente quae quam error laudantium odit
+        ullam, et corrupti! Illo vero nobis sint corrupti eius? Necessitatibus
+        fuga ex maiores tenetur! Reprehenderit dignissimos iusto fugit optio,
+        quod excepturi nisi necessitatibus placeat laborum, voluptatem minus
+        maiores corporis! Nisi repellat praesentium laudantium reprehenderit in
+        at quam ab omnis quo cumque adipisci non veritatis quos provident id
+        dicta rem, sed eius consectetur perspiciatis! Nisi, iure soluta.
+        Obcaecati consectetur corporis perferendis omnis optio iste ullam rerum,
+        pariatur dolor, dolorum ea laboriosam maiores dignissimos facere fuga
+        error nobis aut facilis doloremque tempora fuga excepturi officiis? Nisi
+        consequuntur iusto repellendus animi. Explore real-world locations from
+        your favorite movies and series. Plan your visit, follow curated
+        narratives, and discover cinematic history.
+      </p>
+    </section>
+
+    <section class="action" id="explore">
+      <h2>Start Exploring</h2>
+
+      <button onclick="goToMap()">🗺️ View Map</button>
+      <button onclick="startNarrative()">📖 Start Narrative</button>
+    </section>
+
+    <section class="theme-switch" id="theme">
+      <h3>Switch Theme</h3>
+      <button onclick="changeTheme('default')">Default</button>
+      <button onclick="changeTheme('dark')">Dark</button>
+    </section>
+
+    <footer class="footer">
+      <p>© 2026 LMML Project | Digital Humanities</p>
+    </footer>
+
+    <script>
+      function toggleDropdown(id) {
+        const menus = document.getElementsByClassName("dropdown-content");
+
+        // Close all other dropdowns
+        for (let i = 0; i < menus.length; i++) {
+          if (menus[i].id !== id) {
+            menus[i].classList.remove("show");
+          }
+        }
+
+        // Toggle current dropdown
+        document.getElementById(id).classList.toggle("show");
+      }
+
+      // Close dropdown when clicking outside
+      window.onclick = function (event) {
+        if (!event.target.matches(".dropbtn")) {
+          const menus = document.getElementsByClassName("dropdown-content");
+          for (let i = 0; i < menus.length; i++) {
+            menus[i].classList.remove("show");
+          }
+        }
+      };
+    </script>
+  </body>
+</html>
