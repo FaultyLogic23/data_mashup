@@ -1,0 +1,288 @@
+# it handles the relational result --> read sql data, data frame change
+from pandas import DataFrame, read_sql, read_csv, json_normalize, concat
+# build triples or triple graph that need to store in blazegraph
+from rdflib import Graph, URIRef, Literal, RDF
+# its for naming the rdfs--> like the relation and the entiity
+from rdflib.namespace import Namespace
+# it upload triples
+from SPARQLWrapper import SPARQLWrapper, POST
+# runs read queries
+import sparql_dataframe
+# for regular expression and its funtion for chnaging ISO in duration days
+import re          
+import json
+
+MY = Namespace("https://github.com/yourname/project/") # <-- Namespace for rdf label in graphdatabase
+
+def _duration_to_days(dur):
+    # "P2Y0M16D" is not empty -> skip
+    if not dur:                  
+        return None
+    sign = 1
+    # d = "P2Y0M16D"
+    d = dur 
+    # if no leading "-" -> skip                     
+    if d.startswith("-"):        
+        sign = -1
+        d = d[1:]    
+    # it starts with "P" → skip              
+    if not d.startswith("P"):    
+        return None
+
+    # ↓↓↓ re's FIRST job: match the pattern and capture numbers
+    m = re.fullmatch(r"P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?", d)
+
+    if not m:                    # if it didn't match, m is None → bail
+        return None
+
+    # ↓↓↓ re's SECOND job: hand back the captured numbers
+    years  = int(m.group(1) or 0)   # m.group(1) = "2"
+    months = int(m.group(2) or 0)   # m.group(2) = "0"
+    days   = int(m.group(3) or 0)   # m.group(3) = "16"
+    return sign * (years * 365 + months * 30 + days)   # 2*365 + 0 + 16 = 746
+
+#***************************************************************************************
+
+# here the code of the modeled classes---> simple oops concept of python
+class IdentifiableEntity:
+    def __init__(self, id):
+        self.id = id            # a list of strings, e.g. ["omid:br/06...", "doi:..."]
+    def getIds(self):
+        return self.id
+
+class BibliographicEntity(IdentifiableEntity):
+    def __init__(self, id, title, authors, publication_date, venue):
+        self.title = title
+        self.authors = authors            # list[string]
+        self.publication_date = publication_date
+        self.venue = venue
+        super().__init__(id)              # pass id up to the parent
+    def getTitle(self): return self.title
+    def getAuthors(self): return self.authors
+    def getPublicationDate(self): return self.publication_date
+    def getVenue(self): return self.venue
+
+class Citation(IdentifiableEntity):
+    def __init__(self, id, creation, timespan, citing_entity, cited_entity):
+        self.creation = creation
+        self.timespan = timespan
+        self.citing_entity = citing_entity   # a BibliographicEntity object
+        self.cited_entity = cited_entity     # a BibliographicEntity object
+        super().__init__(id)
+    def getCreation(self): return self.creation
+    def getTimespan(self): return self.timespan
+    def getCitingEntity(self): return self.citing_entity
+    def getCitedEntity(self): return self.cited_entity
+
+class AuthorSelfCitation(Citation):
+    pass        # no new attributes; inherits everything from Citation
+
+class JournalSelfCitation(Citation):
+    pass
+
+#**********************************************************************************************
+# this is the handler use for to the make connection for upload and query
+class Handler:
+    def __init__(self):
+        # README says: start empty
+        self.dbPathOrUrl = ""          
+    def getDbPathOrUrl(self):
+        return self.dbPathOrUrl
+    def setDbPathOrUrl(self, pathOrUrl):
+        if isinstance(pathOrUrl, str) and pathOrUrl != "":
+            self.dbPathOrUrl = pathOrUrl
+            return True
+        return False                   # test checks this returns a bool
+
+class UploadHandler(Handler):
+    def __init__(self):
+        super().__init__()
+    def pushDataToDb(self, path):
+        pass                           # real work happens in subclasses
+
+class QueryHandler(Handler):
+    def __init__(self):
+        super().__init__()
+    def getById(self, id):
+        pass                           # overridden in subclasses
+
+#************************************************************************************************************************
+#CSV → graph/Blazegraph
+# this method is use for to upload the csv data to graph then in blazegraph ( query by sparql)
+class CitationUploadHandler(UploadHandler):
+
+    def pushDataToDb(self, path):
+        # read the CSV file into a DataFrame 
+        df = read_csv(path, keep_default_na=False, dtype=str)
+
+        # build an in-memory graph of triples 
+        g = Graph()
+        for _, row in df.iterrows():
+            subject = MY["citation/" + row["oci"]]      # this citation's unique URI for every row or subject (first row)
+
+            #  the type triple: pick the class from the self-citation flags (all are atleast citation but for author and journal we have to check, it can be both )
+            # every row is a citation -> always give it the base type
+            g.add((subject, RDF.type, MY["Citation"]))
+
+            # then add the special labels independently (separate ifs, not elif)
+            # if some citation is authore self-citation it can be journal self-citation thats why we use if
+            if row["author_sc"] == "yes":
+                g.add((subject, RDF.type, MY["AuthorSelfCitation"]))
+            if row["journal_sc"] == "yes":
+                g.add((subject, RDF.type, MY["JournalSelfCitation"]))
+
+            # 2b. the DATA triples: one per piece of information
+            g.add((subject, MY["oci"],             Literal(row["oci"])))
+            g.add((subject, MY["hasCitingEntity"], Literal(row["citing"])))
+            g.add((subject, MY["hasCitedEntity"],  Literal(row["cited"])))
+            g.add((subject, MY["creation"],        Literal(row["creation"])))
+            g.add((subject, MY["timespan"],        Literal(row["timespan"])))
+
+        # --- 3. upload the whole graph to Blazegraph, in batches ---
+        store = SPARQLWrapper(self.getDbPathOrUrl())
+        store.setMethod(POST)
+        # it will organize all the graph into the N-triple format
+        # <http://example.org/citation/001> <http://example.org/hasCitingEntity> "omid:A" .
+        nt = g.serialize(format="nt")                   # all triples -> text
+        # it will return list of the triple--> break then via new line--> but the problem is last triple will be empty stringc'' --> only because in the graph have one next line after the last triple
+        # so for removing that we use strip it will remove empty string at last--> at last element of the list
+        lines = [ln for ln in nt.split("\n") if ln.strip()]
+        # one time 500 
+        # for start in range(0, len(lines), batch):
+        batch = 500
+        # lets if we have 4 triple in the list then it will go only for the 0--> that mean it will run for remaining section also
+        for start in range(0, len(lines), batch):
+            # joining the all element of list with the '/n'--> so it will arrange and joing with the new line
+            #    [
+            #         "triple1 .",
+            #         "triple2 .",
+            #         "triple3 ."
+            #     ]
+
+            chunk = "\n".join(lines[start:start + batch])
+
+            # "triple1 .\ntriple2 .\ntriple3 ."
+
+            store.setQuery("INSERT DATA { " + chunk + " }")
+            store.query()
+
+        return True
+    
+#****************************************************************************************************************************
+# SPARQL → DataFrame
+class CitationQueryHandler(QueryHandler):
+
+    # we reused it at the top of every query
+    _PREFIX = "PREFIX my: <https://github.com/yourname/project/>"
+
+    def getAllCitations(self):
+        # we use my:citation not ?type(its a variable)--> becuase if you imagine its graph it will count twice or three times for one single node or row because it have three type : author, citation, journal but we want single node only in oour data for query
+        query = self._PREFIX + """
+            SELECT ?oci ?citing ?cited ?creation ?timespan
+            WHERE {
+                ?c a my:Citation ;
+                my:oci ?oci ;
+                my:hasCitingEntity ?citing ;
+                my:hasCitedEntity ?cited ;
+                my:creation ?creation ;
+                my:timespan ?timespan .
+            }
+        """
+        return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
+    
+    def getAllAuthorSelfCitations(self):
+        query = self._PREFIX + """
+            SELECT ?oci ?citing ?cited ?creation ?timespan
+            WHERE {
+                ?c a my:AuthorSelfCitation ;
+                   my:oci ?oci ;
+                   my:hasCitingEntity ?citing ;
+                   my:hasCitedEntity ?cited ;
+                   my:creation ?creation ;
+                   my:timespan ?timespan .
+            }
+        """
+        return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
+    
+    def getAllJournalSelfCitations(self):
+        query = self._PREFIX + """
+            SELECT ?oci ?citing ?cited ?creation ?timespan
+            WHERE {
+                ?c a my:JournalSelfCitation ;
+                   my:oci ?oci ;
+                   my:hasCitingEntity ?citing ;
+                   my:hasCitedEntity ?cited ;
+                   my:creation ?creation ;
+                   my:timespan ?timespan .
+            }
+        """
+        return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
+
+    
+    def getCitationsWithinDate(self, start_date=None, end_date=None):
+        # build the FILTER only for the bounds that were actually given
+        conditions = []
+        if start_date:
+            conditions.append('?creation >= "%s"' % start_date)
+        if end_date:
+            conditions.append('?creation <= "%s"' % end_date)
+        filter_clause = ""
+        if conditions:
+            filter_clause = "FILTER(" + " && ".join(conditions) + ")"
+        # here %s is simple replaced by %filterclause
+        # filter clause is already in double quote or string form so its not need '' in filater filter_clause
+        # %s not need "" it depends on if text then yes if number or variabke NO
+        query = self._PREFIX + """
+            SELECT ?oci ?citing ?cited ?creation ?timespan
+            WHERE {
+                ?c a my:Citation ;
+                   my:oci ?oci ;
+                   my:hasCitingEntity ?citing ;
+                   my:hasCitedEntity ?cited ;
+                   my:creation ?creation ;
+                   my:timespan ?timespan .
+                %s
+            }
+        """ % filter_clause
+        return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
+    
+    def getById(self, id):
+        query = self._PREFIX + """
+            SELECT ?oci ?citing ?cited ?creation ?timespan
+            WHERE {
+                ?c a my:Citation ;
+                   my:oci ?oci ;
+                   my:hasCitingEntity ?citing ;
+                   my:hasCitedEntity ?cited ;
+                   my:creation ?creation ;
+                   my:timespan ?timespan .
+                FILTER(?oci = "%s")
+            }
+        """ % id
+        return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
+    
+    # i have doubt in this
+    # need to implement time span function
+    
+    def getCitationsWithinTimespan(self, min_timespan=None, max_timespan=None):
+        # the timespan can't be range-filtered as a string, so filter in pandas
+        # it will copy the rows so no chnage in the real database ( just for safe side )
+        df = self.getAllCitations().copy()
+        # it will apply the function fo the on the column name with the timespan and change it to the duration if days
+        df["_days"] = df["timespan"].apply(_duration_to_days)
+        # it will just keep the rows which have the true value or not null value
+        result = df[df["_days"].notna()]          # drop rows with no timespan
+        # it will basically convert the min and max timespan (ISO) to the number of days so the min and max will be in number of days
+        # doubt--> user will pass min and max time span in ISO format. ==> need to check the test file
+        min_days = _duration_to_days(min_timespan) if min_timespan else None
+        max_days = _duration_to_days(max_timespan) if max_timespan else None
+        # it will filter the result according to the min days and max days 
+        if min_days is not None:
+            result = result[result["_days"] >= min_days]
+        if max_days is not None:
+            result = result[result["_days"] <= max_days]
+
+        # and finally the extra column that we made by name of days will be drop and final result will be return
+
+        return result.drop(columns=["_days"])     # hide the helper column
+
