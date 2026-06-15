@@ -24,6 +24,15 @@ so we are going to use RegEx.
 '''
 
 def _duration_to_days(dur):
+
+    '''
+    Converts an ISO 8601 duration string (e.g. "P2Y0M16D") into a number of days,
+    so timespans can be compared as numbers. Returns None for missing/invalid values
+    '''
+
+    if not isinstance(dur, str) and dur != "":
+        return None
+
     # "P2Y0M16D" is not empty -> Skip
     if not dur:                  
         return None
@@ -326,6 +335,18 @@ class CitationQueryHandler(QueryHandler):
         """ % filter_clause
         return sparql_dataframe.get(self.getDbPathOrUrl(), query, True)
     
+    def getCitationsWithinTimespan(self, min_timespan=None, max_timespan=None):
+        df = self.getAllCitations().copy()
+        df["_days"] = df["timespan"].apply(_duration_to_days)
+        result = df[df["_days"].notna()]
+        min_days = _duration_to_days(min_timespan) if min_timespan else None
+        max_days = _duration_to_days(max_timespan) if max_timespan else None
+        if min_days is not None:
+            result = result[result["_days"] >= min_days]
+        if max_days is not None:
+            result = result[result["_days"] <= max_days]
+        return result.drop(columns=["_days"])
+
     def getById(self, id):
         query = self._PREFIX + """
             SELECT ?oci ?citing ?cited ?creation ?timespan
@@ -434,329 +455,324 @@ class BasicQueryEngine:
     def addCitationHandler(self, handler):
         self.citationQuery.append(handler)
         return True
-    
+
     def cleanCitationHandlers(self):
         self.citationQuery = []
         return True
-    
+
     def addBibliographicEntityHandler(self, handler):
         self.bibliographicEntityQuery.append(handler)
         return True
-    
+
     def cleanBibliographicEntityHandlers(self):
         self.bibliographicEntityQuery = []
         return True
 
-# First Method
-   
-def getAllCitations(self):
-    result = [] # I need a list to store my results
-    handler = self.citationQuery[0] # I take the citations
-    df = handler.getAllCitations() # I take the DataFrame
-    for _, row in df.iterrows(): # Iterating every row in the table
-        citation = Citation( # I create an object from this line 
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-        result.append(citation)
-    return result
+    # First Method
+    def getAllCitations(self):
+        result = [] # I need a list to store my results
+        handler = self.citationQuery[0] # I take the citations
+        df = handler.getAllCitations() # I take the DataFrame
+        for _, row in df.iterrows(): # Iterating every row in the table
+            citation = Citation( # I create an object from this line
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
+            result.append(citation)
+        return result
 
-# Second Method
+    # Second Method
+    def getAllAuthorSelfCitations(self):
+        result = []
+        handler = self.citationQuery[0]
+        df = handler.getAllAuthorSelfCitations()
+        for _, row in df.iterrows():
+            selfcit = AuthorSelfCitation(
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
+            result.append(selfcit)
+        return result
 
-def getAllAuthorSelfCitations(self):
-    result = []
-    handler = self.citationQuery[0]
-    df = handler.getAllAuthorSelfCitations()
-    for _, row in df.iterrows():
-        selfcit = AuthorSelfCitation(
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-        result.append(selfcit)
-    return result
+    # Third Method
+    def getAllJournalSelfCitations(self):
+        result = []
+        handler = self.citationQuery[0]
+        df = handler.getAllJournalSelfCitations()
+        for _, row in df.iterrows():
+            journcit = JournalSelfCitation(
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
+            result.append(journcit)
+        return result
 
-# Third Method
+    # Fourth Method
+    def getAllBibliographicEntities(self):
+        result = []
+        handler = self.bibliographicEntityQuery[0] # Now we need the relational list
+        df = handler.getAllBibliographicEntities()
+        for _, row in df.iterrows():
+            entity = BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
+            result.append(entity)
+        return result
 
-def getAllJournalSelfCitations(self):
-    result = []
-    handler = self.citationQuery[0]
-    df = handler.getAllJournalSelfCitations()
-    for _, row in df.iterrows():
-        journcit = JournalSelfCitation(
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-        result.append(journcit)
-    return result
+    # The following methods receive one argument which they throw to the handler
 
-# Fourth Method
+    # First Method
+    def getBibliographicEntitiesWithTitle(self, title):
+        result = []
+        handler = self.bibliographicEntityQuery[0]
+        df = handler.getBibliographicEntitiesWithTitle(title)
+        for _, row in df.iterrows():
+            entity = BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
+            result.append(entity)
+        return result
 
-def getAllBibliographicEntities(self):
-    result = []
-    handler = self.bibliographicEntityQuery[0] # Now we need the relational list
-    df = handler.getAllBibliographicEntities()
-    for _, row in df.iterrows():
-        entity = BibliographicEntity(
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-        result.append(entity)
-    return result
+    # Second Method
+    def getBibliographicEntitiesWithAuthor(self, author):
+        result = []
+        handler = self.bibliographicEntityQuery[0]
+        df = handler.getBibliographicEntitiesWithAuthor(author)
+        for _, row in df.iterrows():
+            authentity = BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
+            result.append(authentity)
+        return result
 
-# The following methods receive one argument which they throw to the handler
+    # Third Method
+    def getBibliographicEntitiesWithVenue(self, venue):
+        result = []
+        handler = self.bibliographicEntityQuery[0]
+        df = handler.getBibliographicEntitiesWithVenue(venue)
+        for _, row in df.iterrows():
+            venentity = BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
+            result.append(venentity)
+        return result
 
+    # Fourth Method
+    def getBibliographicEntitiesWithinPublicationDate(self, start_date, end_date):
+        result = []
+        handler = self.bibliographicEntityQuery[0]
+        df = handler.getBibliographicEntitiesWithinPublicationDate(start_date, end_date)
+        for _, row in df.iterrows():
+            pubentity = BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
+            result.append(pubentity)
+        return result
 
-# First Method 
+    # Two methods to retrieve citations in a period of time and in a specific timespan
+    def getCitationsWithinTimespan(self, min_timespan, max_timespan):
+        result = []
+        handler = self.citationQuery[0]
+        df = handler.getCitationsWithinTimespan(min_timespan, max_timespan)
+        for _, row in df.iterrows():
+            timespancit = Citation(
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
+            result.append(timespancit)
+        return result
 
-def getBibliographicEntitiesWithTitle(self, title): 
-    result = []
-    handler = self.bibliographicEntityQuery[0]
-    df = handler.getBibliographicEntitiesWithTitle(title)
-    for _, row in df.iterrows():
-        entity = BibliographicEntity(
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-        result.append(entity)
-    return result
+    def getCitationsWithinDate(self, start_date, end_date):
+        result = []
+        handler = self.citationQuery[0]
+        df = handler.getCitationsWithinDate(start_date, end_date)
+        for _, row in df.iterrows():
+            datecit = Citation(
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
+            result.append(datecit)
+        return result
 
-# Second Method
+    # GetById -> I use an id (a doi as an example) to search for a book, citations and so on
+    '''
+    What i need to know here is that an id can be both an OCI or a book identifier
+    therefore i need to query both Databases. The most important part here is to know
+    when my dataframe is empty.
+    '''
+    def getEntityById(self, id):
 
-def getBibliographicEntitiesWithAuthor(self, author):
-    result = []
-    handler = self.bibliographicEntityQuery[0]
-    df = handler.getBibliographicEntitiesWithAuthor(author)
-    for _, row in df.iterrows():
-        authentity = BibliographicEntity(
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-        result.append(authentity)
-    return result
+        # First database -> relational one
+        handler_rel = self.bibliographicEntityQuery[0]
+        df = handler_rel.getById(id)
+        if not df.empty:
+            row = df.iloc[0]
+            return BibliographicEntity(
+                row["ids"],
+                row["title"],
+                row["authors"],
+                row["publication_date"],
+                row["venue"]
+            )
 
-# Third Method
+        # If the first one fail
+        handler_graph = self.citationQuery[0]
+        df = handler_graph.getById(id)
+        if not df.empty:
+            row = df.iloc[0]
+            return Citation(
+                row["oci"],
+                row["creation"],
+                row["timespan"],
+                row["citing"],
+                row["cited"]
+            )
 
-def getBibliographicEntitiesWithVenue(self, venue):
-    result = []
-    handler = self.bibliographicEntityQuery[0]
-    df = handler.getBibliographicEntitiesWithVenue(venue)
-    for _, row in df.iterrows():
-        venentity = BibliographicEntity(
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-        result.append(venentity)
-    return result
-
-# Fourth Method
-
-def getBibliographicEntitiesWithinPublicationDate(self, start_date, end_date):
-    result = []
-    handler = self.bibliographicEntityQuery[0]
-    df = handler.getBibliographicEntitiesWithinPublicationDate(start_date, end_date)
-    for _, row in df.iterrows():
-        pubentity = BibliographicEntity(
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-        result.append(pubentity)
-    return result
-
-# Two methods to retrieve citations in a period of time and in a specific timespan
-
-def getCitationsWithinTimespan(self, min_timespan, max_timespan):
-    result = []
-    handler = self.citationQuery[0]
-    df = handler.getCitationsWithinTimespan(min_timespan, max_timespan)
-    for _, row in df.iterrows():
-        timespancit = Citation(
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-        result.append(timespancit)
-    return result
-
-def getCitationsWithinDate(self, start_date, end_date):
-    result = []
-    handler = self.citationQuery[0]
-    df = handler.getCitationsWithinDate(start_date, end_date)
-    for _, row in df.iterrows():
-        datecit = Citation(
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-        result.append(datecit)
-    return result
-
-# GetById -> I use an id (a doi as an example) to search for a book, citations and so on
-
-'''
-What i need to know here is that an id can be both an OCI or a book identifier
-therefore i need to query both Databases. The most important part here is to know
-when my dataframe is empty. 
-'''
-
-def getEntityById(self, id):
-    
-    # First database -> relational one
-    handler_rel = self.bibliographicEntityQuery[0]
-    df = handler_rel.getById(id)
-    if not df.empty:
-        row = df.iloc[0]
-        return BibliographicEntity (
-            row["ids"],
-            row["title"],
-            row["authors"],
-            row["publication_date"],
-            row["venue"]
-        )
-    
-
-    # If the first one fail
-    handler_graph = self.citationQuery[0]
-    df = handler_graph.getById(id)
-    if not df.empty:
-        row = df.iloc[0]
-        return Citation (
-            row["oci"],
-            row["creation"],
-            row["timespan"],
-            row["citing"],
-            row["cited"]
-        )
-    
-    # If anything is found
-
-    return None
+        # If anything is found
+        return None
 
 # Full Query Engine MashUp
 
-'''
-small helper -> given an omid and a name give me true or false if the author name
-is the same as the one of the entity.
-'''
+class FullQueryEngine(BasicQueryEngine):
+    '''
+    small helper -> given an omid and a name give me true or false if the author name
+    is the same as the one of the entity.
+    '''
 
-def _is_author(self, omid, name):
-    handler_rel = self.bibliographicEntityQuery[0]
-    df = handler_rel.getById(omid)
-    if df.empty: # If entity is not in the relational database
+    def _is_author(self, omid, name):
+        handler_rel = self.bibliographicEntityQuery[0]
+        df = handler_rel.getById(omid)
+        if df.empty: # If entity is not in the relational database
+            return False
+        authors_str = df.iloc[0]["authors"]
+        
+        '''
+        Group_concat returns none when an entity has no
+        authors recorded, therefore it guards against it before calling .split().
+        '''
+
+        if authors_str is None:
+            return False
+        authors_list = authors_str.split("; ") # Need to split where there are separators between authors
+        for author in authors_list:
+            if name in author:
+                return True
         return False
-    authors_str = df.iloc[0]["authors"]
-    authors_list = authors_str.split("; ") # Need to split where there are separators between authors
-    for author in authors_list:
-        if name in author:
-            return True
-    return False
 
-'''
-getAuthorSelfCitationsByName(name) ->  Start from all author self-citations. For each one, go to the relational database to get the authors of the citing entity and of the cited entity. 
-keep the citation only if name is an author of both.
-'''
+    '''
+    getAuthorSelfCitationsByName(name) ->  Start from all author self-citations. For each one, go to the relational database to get the authors of the citing entity and of the cited entity. 
+    keep the citation only if name is an author of both.
+    '''
 
-def getAuthorSelfCitationsByName(self, name):
-    result = []
-    all_self = self.getAllAuthorSelfCitations()
-    for citation in all_self:
-        citing = citation.getCitingEntity()
-        cited = citation.getCitedEntity()
-        if self._is_author(citing, name) and self._is_author(cited, name):
-            result.append(citation)
-    return result 
-'''
-getJournalSelfCitationsByName(name) — Same idea, but for journal self-citations and 
-looking at the venue instead of authors. Start from the journal self-citations; 
-for each, ask the relational database for the venue of citing and cited; 
-keep the ones where name is the venue of both.
-'''
-def _is_venue(self, omid, name):
-    handler_rel = self.bibliographicEntityQuery[0]
-    df = handler_rel.getById(omid)
-    if df.empty:
-        return False
-    venue = df.iloc[0]["venue"]
-    return name in venue
+    def getAuthorSelfCitationsByName(self, name):
+        result = []
+        all_self = self.getAllAuthorSelfCitations()
+        for citation in all_self:
+            citing = citation.getCitingEntity()
+            cited = citation.getCitedEntity()
+            if self._is_author(citing, name) and self._is_author(cited, name):
+                result.append(citation)
+        return result 
+    '''
+    getJournalSelfCitationsByName(name) — Same idea, but for journal self-citations and 
+    looking at the venue instead of authors. Start from the journal self-citations; 
+    for each, ask the relational database for the venue of citing and cited; 
+    keep the ones where name is the venue of both.
+    '''
+    def _is_venue(self, omid, name):
+        handler_rel = self.bibliographicEntityQuery[0]
+        df = handler_rel.getById(omid)
+        if df.empty:
+            return False
+        venue = df.iloc[0]["venue"]
+        return name in venue
 
-def getJournalSelfCitationsByName(self, name):
-    result = []
-    all_journ = self.getAllJournalSelfCitations()
-    for citation in all_journ:
-        citing = citation.getCitingEntity()
-        cited = citation.getCitedEntity()
-        if self._is_venue(citing, name) and self._is_venue(cited, name):
-            result.append(citation)
-    return result  
-    
-'''
-getCitationsOfBibEntityByTitleWithinDate(title, start, end), "Who cites the works that have this title, within a date range." 
-Find in the relational database the entities whose title matches, take their omids, and keep the citations whose cited entity 
-is one of those (plus the date filter).
-'''
+    def getJournalSelfCitationsByName(self, name):
+        result = []
+        all_journ = self.getAllJournalSelfCitations()
+        for citation in all_journ:
+            citing = citation.getCitingEntity()
+            cited = citation.getCitedEntity()
+            if self._is_venue(citing, name) and self._is_venue(cited, name):
+                result.append(citation)
+        return result  
+        
+    '''
+    getCitationsOfBibEntityByTitleWithinDate(title, start, end), "Who cites the works that have this title, within a date range." 
+    Find in the relational database the entities whose title matches, take their omids, and keep the citations whose cited entity 
+    is one of those (plus the date filter).
+    '''
 
-# First thing first i take the omid, then i start with the citations already filtered and look
-# "if cited in target_omids". Then i store it.
+    # First thing first i take the omid, then i start with the citations already filtered and look
+    # "if cited in target_omids". Then i store it.
 
-def getCitationsOfBibEntityByTitleWithinDate(self, title, start, end):
-    entities = self.getBibliographicEntitiesWithTitle(title)
-    target_omids = []
-    for e in entities:
-        for single_id in e.getIds():
-            target_omids.append(single_id)
+    def getCitationsOfBibEntityByTitleWithinDate(self, title, start, end):
+        entities = self.getBibliographicEntitiesWithTitle(title)
+        target_omids = []
+        for e in entities:
+            for single_id in e.getIds():
+                target_omids.append(single_id)
 
-    # Now i need to keep the citations which have the cited with an omid target
+        # Now i need to keep the citations which have the cited with an omid target
 
-    result = []
-    citations = self.getCitationsWithinDate(start, end) # dates are already filtered
-    for citation in citations:
-        cited = citation.getCitedEntity()
-        if cited in target_omids:
-            result.append(citation)
-    return result
-'''
-getReferencesOfBibEntityByTitleWithinTimespan(title, min, max), The mirror image. "What the works with this title cite." 
-Same as above, but we look at the citing side instead of the cited, and filter by timespan instead of by date.
-'''
+        result = []
+        citations = self.getCitationsWithinDate(start, end) # dates are already filtered
+        for citation in citations:
+            cited = citation.getCitedEntity()
+            if cited in target_omids:
+                result.append(citation)
+        return result
+    '''
+    getReferencesOfBibEntityByTitleWithinTimespan(title, min, max), The mirror image. "What the works with this title cite." 
+    Same as above, but we look at the citing side instead of the cited, and filter by timespan instead of by date.
+    '''
 
-def getCitationsOfBibEntityByTitleWithinTimespan(self, title, start, end):
-    entities = self.getBibliographicEntitiesWithTitle(title)
-    target_omids = []
-    for e in entities:
-        for single_id in e.getIds():
-            target_omids.append(single_id)
-    
-    result = []
-    citations = self.getCitationsWithinTimespan(start, end) 
-    for citation in citations:
-        citing = citation.getCitingEntity()
-        if citing in target_omids:
-            result.append(citation)
-    return result
+    def getReferencesOfBibEntityByTitleWithinTimespan(self, title, start, end):
+        entities = self.getBibliographicEntitiesWithTitle(title)
+        target_omids = []
+        for e in entities:
+            for single_id in e.getIds():
+                target_omids.append(single_id)
+        
+        result = []
+        citations = self.getCitationsWithinTimespan(start, end) 
+        for citation in citations:
+            citing = citation.getCitingEntity()
+            if citing in target_omids:
+                result.append(citation)
+        return result
