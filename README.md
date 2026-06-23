@@ -20,7 +20,7 @@ single Python interface.
 3. impl.py
 4. test.py
 5. exemplar_execution.py
-6. data
+6. data: 
      dh_citations.csv
      dh_metadata.json
 
