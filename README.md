@@ -16,11 +16,10 @@ single Python interface.
 
 ## Project structure
 1. README.md
-2. requirements.txt
-3. impl.py
-4. test.py
-5. exemplar_execution.py
-6. data: 
+2. impl.py
+3. test.py
+4. exemplar_execution.py
+5. data: 
      dh_citations.csv
      dh_metadata.json
 
